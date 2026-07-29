@@ -600,6 +600,24 @@ export async function updateInventoryIdentifierQuery(
   }
 }
 
+/**
+ * Bulk-assign a single color to multiple identifiers in one call.
+ * Used when grouping unassigned IMEIs by color instead of editing them one at a time.
+ */
+export async function bulkUpdateIdentifierColorsQuery(
+  identifierIds: string[],
+  color: string,
+  companyId: string,
+): Promise<void> {
+  if (identifierIds.length === 0) return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase.from("inventory_identifiers") as any)
+    .update({ color, updated_at: new Date().toISOString() })
+    .in("id", identifierIds)
+    .eq("company_id", companyId);
+  if (error) throw error;
+}
+
 export async function deleteInventoryIdentifierQuery(
   identifierId: string,
   companyId: string,

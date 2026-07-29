@@ -10,11 +10,10 @@ import { createNotificationEvent } from "@/lib/notifications/client";
 import { NOTIFICATION_EVENT_TYPES } from "@/lib/notifications/types";
 import { queryKeys } from "@/lib/query-keys";
 import {
-  dbRowToOrder,
   deleteOrderRpc,
   fetchAllOrders,
   fetchOrderById,
-  insertOrder,
+  insertManualSaleOrderRpc,
   ORDER_FIELDS,
   updateManualSaleOrderRpc,
   updateOrderInDb,
@@ -80,55 +79,57 @@ export function useOrdersActions() {
       const totalPrice = subtotal + (taxAmount ?? 0);
       const itemsJson: Json = items as unknown as Json;
 
-      const newOrder = {
-        id: generateUUID(),
-        user_id: adminUserId,
-        company_id: companyId,
+      if (!companyId) {
+        throw new Error("Company not loaded");
+      }
+
+      const orderId = generateUUID();
+
+      await insertManualSaleOrderRpc({
+        orderId,
+        userId: adminUserId,
+        companyId,
         items: itemsJson,
         subtotal,
-        tax_rate: taxRate,
-        tax_amount: taxAmount,
-        total_price: totalPrice,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        is_manual_sale: true,
-        manual_customer_name: customerInfo.name,
-        manual_customer_email: customerInfo.email || null,
-        manual_customer_phone: customerInfo.phone || null,
-        payment_terms: paymentMethod,
-        billing_address: billingAddress || null,
-        shipping_address: shippingAddress || null,
-        invoice_notes: notes || null,
-      };
+        totalPrice,
+        manualCustomerName: customerInfo.name,
+        taxRate,
+        taxAmount,
+        manualCustomerEmail: customerInfo.email || null,
+        manualCustomerPhone: customerInfo.phone || null,
+        paymentTerms: paymentMethod,
+        billingAddress: billingAddress || null,
+        shippingAddress: shippingAddress || null,
+        invoiceNotes: notes || null,
+      });
 
-      const data = await insertOrder(newOrder);
-
-      const createdOrder = dbRowToOrder(data);
+      const createdOrder = await fetchOrderById(orderId);
 
       queryClient.setQueryData<Order[]>(queryKeys.ordersAll(companyId), (old) => [
         createdOrder,
         ...(old ?? []),
       ]);
+      invalidateOrders();
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory });
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventoryAll(companyId) });
 
-      if (companyId) {
-        await createNotificationEvent({
-          actorUserId: adminUserId,
-          companyId,
-          entityId: createdOrder.id,
-          entityType: "order",
-          eventType: NOTIFICATION_EVENT_TYPES.manualSaleRecorded,
-          message: `Manual sale recorded for ${customerInfo.name} (${items.length} item${items.length !== 1 ? "s" : ""}) totaling ${totalPrice.toFixed(2)}.`,
-          metadata: {
-            customerName: customerInfo.name,
-            itemCount: items.length,
-            totalPrice,
-          },
-          title: "Manual sale recorded",
-        });
-      }
+      await createNotificationEvent({
+        actorUserId: adminUserId,
+        companyId,
+        entityId: createdOrder.id,
+        entityType: "order",
+        eventType: NOTIFICATION_EVENT_TYPES.manualSaleRecorded,
+        message: `Manual sale recorded for ${customerInfo.name} (${items.length} item${items.length !== 1 ? "s" : ""}) totaling ${totalPrice.toFixed(2)}.`,
+        metadata: {
+          customerName: customerInfo.name,
+          itemCount: items.length,
+          totalPrice,
+        },
+        title: "Manual sale recorded",
+      });
       return createdOrder;
     },
-    [companyId, queryClient],
+    [companyId, invalidateOrders, queryClient],
   );
 
   const updateManualOrder = useCallback(
