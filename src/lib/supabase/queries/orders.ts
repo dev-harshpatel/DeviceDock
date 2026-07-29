@@ -4,6 +4,7 @@
  */
 
 import type { PaginatedResult } from "@/hooks/common/use-paginated-query";
+import { Json } from "@/lib/database.types";
 import { Order } from "@/types/order";
 import { supabase } from "../client/browser";
 import { dbRowToOrder } from "./mappers";
@@ -219,21 +220,51 @@ export async function fetchPaginatedUserOrders(
 }
 
 /**
- * Inserts a new manual sale order in the database.
+ * Invokes the create_manual_sale_order RPC function.
+ * Atomically decrements inventory quantity, marks sold identifiers, and inserts the order
+ * in a single transaction — must be used instead of a raw insert so a manual sale can never
+ * leave inventory/IMEI status stale (see migration 047).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function insertOrder(newOrder: any): Promise<any> {
+export async function insertManualSaleOrderRpc(params: {
+  orderId: string;
+  userId: string;
+  companyId: string;
+  items: Json;
+  subtotal: number;
+  totalPrice: number;
+  manualCustomerName: string;
+  taxRate: number | null;
+  taxAmount: number | null;
+  manualCustomerEmail: string | null;
+  manualCustomerPhone: string | null;
+  paymentTerms: string | null;
+  billingAddress: string | null;
+  shippingAddress: string | null;
+  invoiceNotes: string | null;
+}): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase.from("orders") as any)
-    .insert([newOrder])
-    .select()
-    .single();
+  const { error } = await (supabase as any).rpc("create_manual_sale_order", {
+    p_order_id: params.orderId,
+    p_user_id: params.userId,
+    p_company_id: params.companyId,
+    p_items: params.items,
+    p_subtotal: params.subtotal,
+    p_total_price: params.totalPrice,
+    p_manual_customer_name: params.manualCustomerName,
+    p_tax_rate: params.taxRate,
+    p_tax_amount: params.taxAmount,
+    p_manual_customer_email: params.manualCustomerEmail,
+    p_manual_customer_phone: params.manualCustomerPhone,
+    p_payment_terms: params.paymentTerms,
+    p_billing_address: params.billingAddress,
+    p_shipping_address: params.shippingAddress,
+    p_invoice_notes: params.invoiceNotes,
+  });
 
   if (error) {
-    console.error("[insertOrder] failed:", error);
+    console.error("[insertManualSaleOrderRpc] failed:", error);
     throw error;
   }
-  return data;
 }
 
 /**

@@ -6,6 +6,7 @@ import { FilterBar } from "@/components/common/FilterBar";
 import { PaginationControls } from "@/components/common/PaginationControls";
 import { cn } from "@/lib/utils";
 import { RotateCcw } from "lucide-react";
+import { BulkImeiColorAssignDialog } from "@/components/modals/BulkImeiColorAssignDialog";
 import { ColourBreakdownDialog } from "@/components/modals/ColourBreakdownDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ProductImeiDeleter } from "@/components/products/ProductImeiDeleter";
@@ -34,6 +35,9 @@ export default function ProductManagement() {
     loadingColors,
     deleteDialog,
     setDeleteDialog,
+    imeiAssignDialog,
+    imeiAssignPool,
+    imeiAssignBudgets,
 
     // pagination & summary data
     totalCount,
@@ -56,6 +60,8 @@ export default function ProductManagement() {
     handleResetFilters,
     handleDeleteClick,
     handleDeleteConfirm,
+    closeImeiAssignDialog,
+    handleImeiAssignConfirm,
   } = useProductManagement();
 
   return (
@@ -286,6 +292,20 @@ export default function ProductManagement() {
         onConfirm={handleColourDialogConfirm}
         isSaving={colourDialog.isSaving}
         confirmLabel="Save Colours"
+      />
+
+      {/* Bulk IMEI colour assignment — shown after saving a colour breakdown when
+          there are IMEI units still missing a colour */}
+      <BulkImeiColorAssignDialog
+        open={imeiAssignDialog.open}
+        onOpenChange={(open) => {
+          if (!open) closeImeiAssignDialog();
+        }}
+        productName={imeiAssignDialog.productName}
+        identifiers={imeiAssignPool}
+        colorBudgets={imeiAssignBudgets}
+        onConfirm={handleImeiAssignConfirm}
+        isSaving={imeiAssignDialog.isSaving}
       />
     </Tabs>
   );

@@ -12,12 +12,15 @@ import { useDebounce } from "@/hooks/common/use-debounce";
 import { useFilterOptions } from "@/hooks/use-filter-options";
 import { usePageParam } from "@/hooks/common/use-page-param";
 import { filterInventoryItems, sortInventoryItems } from "@/lib/inventory/group-inventory-items";
+import type { BulkImeiColorAssignment } from "@/components/modals/BulkImeiColorAssignDialog";
 import {
   fetchInventoryColorsQuery,
   deleteInventoryColorsByInventoryIdsQuery,
   upsertInventoryColorsQuery,
   checkOrderProductReferencesQuery,
   deleteInventoryItemsQuery,
+  fetchAvailableIdentifiersQuery,
+  bulkUpdateIdentifierColorsQuery,
 } from "@/lib/supabase/queries";
 import { toastError } from "@/lib/utils/toast-helpers";
 
@@ -51,6 +54,22 @@ export function useProductManagement() {
   const [editedColors, setEditedColors] = useState<Record<string, ColourRow[]>>({});
   // loadingColors: products whose colour data is currently being fetched
   const [loadingColors, setLoadingColors] = useState<Set<string>>(new Set());
+
+  // ── Bulk IMEI colour assignment dialog state ──────────────────────────────
+  // Shown right after saving a colour breakdown, when the product has IMEI units
+  // still missing a colour, so they can be grouped and assigned in batches.
+  const [imeiAssignDialog, setImeiAssignDialog] = useState<{
+    open: boolean;
+    productId: string | null;
+    productName: string;
+    isSaving: boolean;
+  }>({ open: false, productId: null, productName: "", isSaving: false });
+  const [imeiAssignPool, setImeiAssignPool] = useState<
+    { id: string; imei: string | null; serialNumber: string | null }[]
+  >([]);
+  const [imeiAssignBudgets, setImeiAssignBudgets] = useState<{ color: string; quantity: number }[]>(
+    [],
+  );
 
   // ── Filters & pagination ──────────────────────────────────────────────────
   const [activeView, setActiveView] = useState("summary");
@@ -247,6 +266,77 @@ export function useProductManagement() {
     } catch (err) {
       toastError(err, "Failed to save colours. Please try again.");
       setColourDialog((prev) => ({ ...prev, isSaving: false }));
+      return;
+    }
+
+    // The colour breakdown itself saved successfully at this point. Separately, if
+    // this product has IMEI-tracked units still missing a colour, offer to group
+    // and assign them in batches instead of one at a time. A failure here shouldn't
+    // be reported as a failed colour save since that part already succeeded.
+    try {
+      const validRows = rows
+        .filter((r) => r.color.trim() && Number(r.quantity) > 0)
+        .map((r) => ({ color: r.color.trim(), quantity: Number(r.quantity) }));
+
+      const availableIdentifiers = await fetchAvailableIdentifiersQuery(allIds);
+      const unassigned = availableIdentifiers.filter((ident) => !ident.color);
+      if (unassigned.length === 0) return;
+
+      const alreadyColoredCounts = new Map<string, number>();
+      for (const ident of availableIdentifiers) {
+        if (ident.color) {
+          alreadyColoredCounts.set(ident.color, (alreadyColoredCounts.get(ident.color) ?? 0) + 1);
+        }
+      }
+      const budgets = validRows
+        .map((r) => ({
+          color: r.color,
+          quantity: r.quantity - (alreadyColoredCounts.get(r.color) ?? 0),
+        }))
+        .filter((b) => b.quantity > 0);
+      if (budgets.length === 0) return;
+
+      setImeiAssignPool(
+        unassigned.map((ident) => ({
+          id: ident.id,
+          imei: ident.imei,
+          serialNumber: ident.serial_number,
+        })),
+      );
+      setImeiAssignBudgets(budgets);
+      setImeiAssignDialog({
+        open: true,
+        productId: id,
+        productName: product?.deviceName ?? "this product",
+        isSaving: false,
+      });
+    } catch (err) {
+      console.error("Failed to check IMEI units for colour assignment:", err);
+    }
+  };
+
+  const closeImeiAssignDialog = () =>
+    setImeiAssignDialog({ open: false, productId: null, productName: "", isSaving: false });
+
+  const handleImeiAssignConfirm = async (assignments: BulkImeiColorAssignment[]) => {
+    if (!companyId) return;
+    setImeiAssignDialog((prev) => ({ ...prev, isSaving: true }));
+    try {
+      const byColor = new Map<string, string[]>();
+      for (const a of assignments) {
+        byColor.set(a.color, [...(byColor.get(a.color) ?? []), a.identifierId]);
+      }
+      for (const [color, ids] of byColor) {
+        await bulkUpdateIdentifierColorsQuery(ids, color, companyId);
+      }
+      await refreshInventory();
+      toast.success("Units updated", {
+        description: "Colours have been assigned to the selected IMEIs.",
+      });
+      closeImeiAssignDialog();
+    } catch (err) {
+      toastError(err, "Failed to assign colours to units. Please try again.");
+      setImeiAssignDialog((prev) => ({ ...prev, isSaving: false }));
     }
   };
 
@@ -382,6 +472,9 @@ export function useProductManagement() {
     loadingColors,
     deleteDialog,
     setDeleteDialog,
+    imeiAssignDialog,
+    imeiAssignPool,
+    imeiAssignBudgets,
 
     // pagination & summary data
     totalCount,
@@ -404,5 +497,7 @@ export function useProductManagement() {
     handleResetFilters,
     handleDeleteClick,
     handleDeleteConfirm,
+    closeImeiAssignDialog,
+    handleImeiAssignConfirm,
   };
 }
