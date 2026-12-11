@@ -1,8 +1,22 @@
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/database.types";
 import { supabaseAdmin } from "@/lib/supabase/client/admin";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
+import { getSupabaseSecretKey } from "@/lib/supabase/env.server";
 import { generateSlug, isReservedSlug } from "@/lib/utils/slug";
 import { NextRequest, NextResponse } from "next/server";
+
+/** True when the URL, publishable key and secret key (or their legacy names) are all set. */
+const hasSupabaseSignupEnv = (): boolean => {
+  try {
+    getSupabaseUrl();
+    getSupabasePublishableKey();
+    getSupabaseSecretKey();
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Rollback must never throw — or the handler returns 500 after auth user + email already sent. */
 const safeDeleteAuthUser = async (userId: string): Promise<void> => {
@@ -37,12 +51,8 @@ const isSlugAvailableForSignup = async (slug: string): Promise<boolean> => {
 
 export async function POST(request: NextRequest) {
   try {
-    if (
-      !process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-      !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-      !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    ) {
-      console.error("[company-signup] missing Supabase URL, anon key, or service role key");
+    if (!hasSupabaseSignupEnv()) {
+      console.error("[company-signup] missing Supabase URL, publishable key, or secret key");
       return NextResponse.json(
         { error: "Server configuration is incomplete. Please try again later." },
         { status: 503 },
@@ -166,16 +176,12 @@ async function createCompanyAndUser(params: {
     redirectTo,
   } = params;
 
-  const supabasePublic = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
+  const supabasePublic = createClient<Database>(getSupabaseUrl(), getSupabasePublishableKey(), {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
     },
-  );
+  });
   const normalizedEmail = email.toLowerCase().trim();
   const { data: authData, error: authError } = await supabasePublic.auth.signUp({
     email: normalizedEmail,

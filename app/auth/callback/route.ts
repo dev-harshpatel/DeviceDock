@@ -2,30 +2,25 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { Database } from "@/lib/database.types";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { type EmailOtpType } from "@supabase/supabase-js";
 
 async function getSupabaseClient() {
   const cookieStore = await cookies();
-  return createServerClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
-            );
-          } catch {
-            // Can be ignored if middleware is refreshing user sessions
-          }
-        },
+  return createServerClient<Database>(getSupabaseUrl(), getSupabasePublishableKey(), {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
+        } catch {
+          // Can be ignored if middleware is refreshing user sessions
+        }
       },
     },
-  );
+  });
 }
 
 async function redirectAfterAuth(

@@ -4,7 +4,7 @@
  *
  * Usage: npm run reset-inventory
  *
- * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+ * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)
  */
 
 import { config } from "dotenv";
@@ -20,11 +20,13 @@ import { Database } from "../../src/lib/database.types";
 import { inventoryData } from "../../src/data/inventory";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const seedCompanySlug = process.env.SEED_COMPANY_SLUG ?? null;
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  console.error("❌ Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+  console.error(
+    "❌ Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)",
+  );
   process.exit(1);
 }
 

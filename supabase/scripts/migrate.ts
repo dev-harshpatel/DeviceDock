@@ -26,17 +26,17 @@ import { existsSync } from "fs";
 import { Client } from "pg";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl || !supabaseServiceKey) {
   console.error("❌ Missing Supabase environment variables");
   console.error(
-    "Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY"
+    "Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)",
   );
   process.exit(1);
 }
 
-// Use service role key for migrations (bypasses RLS)
+// Use the secret key for migrations (bypasses RLS)
 const supabase = createClient(supabaseUrl, supabaseServiceKey, {
   auth: {
     autoRefreshToken: false,
@@ -58,9 +58,7 @@ function getMigrationsDir(): string {
     }
   }
 
-  throw new Error(
-    "Migrations directory not found. Tried: " + possiblePaths.join(", ")
-  );
+  throw new Error("Migrations directory not found. Tried: " + possiblePaths.join(", "));
 }
 
 /**
@@ -68,10 +66,7 @@ function getMigrationsDir(): string {
  */
 async function checkMigrationsTable(): Promise<boolean> {
   try {
-    const { error } = await supabase
-      .from("schema_migrations")
-      .select("version")
-      .limit(1);
+    const { error } = await supabase.from("schema_migrations").select("version").limit(1);
 
     return !error;
   } catch {
@@ -106,12 +101,10 @@ async function getExecutedMigrationSet(): Promise<Set<ExecutedKey>> {
 /**
  * Get executed migration set via raw pg (when running migrations with DATABASE_URL)
  */
-async function getExecutedMigrationSetFromPg(
-  client: Client
-): Promise<Set<ExecutedKey>> {
+async function getExecutedMigrationSetFromPg(client: Client): Promise<Set<ExecutedKey>> {
   try {
     const result = await client.query(
-      "SELECT version, name FROM public.schema_migrations ORDER BY version, name"
+      "SELECT version, name FROM public.schema_migrations ORDER BY version, name",
     );
     return new Set(result.rows.map((r) => `${r.version}_${r.name}`));
   } catch {
@@ -132,21 +125,14 @@ async function recordMigration(version: string, name: string) {
     });
   } catch (error: unknown) {
     // If table doesn't exist, we'll create it in the migration
-    console.warn(
-      "Could not record migration (table may not exist yet):",
-      error
-    );
+    console.warn("Could not record migration (table may not exist yet):", error);
   }
 }
 
 /**
  * Display migration SQL for manual execution
  */
-async function displayMigration(
-  filePath: string,
-  version: string,
-  name: string
-) {
+async function displayMigration(filePath: string, version: string, name: string) {
   const sql = await readFile(filePath, "utf-8");
 
   console.log(`\n📄 Migration: ${name} (${version})`);
@@ -169,9 +155,7 @@ async function getMigrationFiles(): Promise<
     .map((file) => {
       const match = file.match(/^(\d+)_(.+)\.sql$/);
       if (!match) {
-        throw new Error(
-          `Invalid migration filename: ${file}. Expected format: 001_name.sql`
-        );
+        throw new Error(`Invalid migration filename: ${file}. Expected format: 001_name.sql`);
       }
       return {
         version: match[1],
@@ -179,10 +163,7 @@ async function getMigrationFiles(): Promise<
         path: join(migrationsDir, file),
       };
     })
-    .sort(
-      (a, b) =>
-        a.version.localeCompare(b.version) || a.name.localeCompare(b.name)
-    );
+    .sort((a, b) => a.version.localeCompare(b.version) || a.name.localeCompare(b.name));
 }
 
 function getDatabaseUrl(): string | undefined {
@@ -194,16 +175,12 @@ function getDatabaseUrl(): string | undefined {
  * - Before migration 004: PK is (version) only → use ON CONFLICT (version)
  * - After migration 004: PK is (version, name) → use ON CONFLICT (version, name)
  */
-async function recordMigrationWithPg(
-  client: Client,
-  version: string,
-  name: string
-): Promise<void> {
+async function recordMigrationWithPg(client: Client, version: string, name: string): Promise<void> {
   try {
     await client.query(
       `INSERT INTO public.schema_migrations (version, name, executed_at) VALUES ($1, $2, NOW())
        ON CONFLICT (version, name) DO NOTHING`,
-      [version, name]
+      [version, name],
     );
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
@@ -211,7 +188,7 @@ async function recordMigrationWithPg(
       await client.query(
         `INSERT INTO public.schema_migrations (version, name, executed_at) VALUES ($1, $2, NOW())
          ON CONFLICT (version) DO UPDATE SET name = $2, executed_at = NOW()`,
-        [version, name]
+        [version, name],
       );
     } else {
       throw err;
@@ -228,9 +205,7 @@ async function executeMigrationsWithPg(dbUrl: string) {
   try {
     await client.connect();
   } catch (err) {
-    console.error(
-      "❌ Could not connect to database. Check DATABASE_URL or SUPABASE_DB_URL."
-    );
+    console.error("❌ Could not connect to database. Check DATABASE_URL or SUPABASE_DB_URL.");
     console.error(err);
     process.exit(1);
   }
@@ -238,9 +213,7 @@ async function executeMigrationsWithPg(dbUrl: string) {
   try {
     const migrationFiles = await getMigrationFiles();
     const executedSet = await getExecutedMigrationSetFromPg(client);
-    const pending = migrationFiles.filter(
-      (m) => !executedSet.has(`${m.version}_${m.name}`)
-    );
+    const pending = migrationFiles.filter((m) => !executedSet.has(`${m.version}_${m.name}`));
 
     if (pending.length === 0) {
       console.log("✅ All migrations have been executed.\n");
@@ -258,10 +231,7 @@ async function executeMigrationsWithPg(dbUrl: string) {
         await recordMigrationWithPg(client, migration.version, migration.name);
         console.log(`   ✅ ${migration.version}: ${migration.name}`);
       } catch (err) {
-        console.error(
-          `   ❌ Failed ${migration.version}: ${migration.name}`,
-          err
-        );
+        console.error(`   ❌ Failed ${migration.version}: ${migration.name}`, err);
         await client.end();
         process.exit(1);
       }
@@ -289,7 +259,7 @@ async function runMigrations() {
   console.log("🚀 Supabase Migration Checker\n");
   console.log("Note: Supabase JS client cannot execute DDL statements.");
   console.log(
-    "Set DATABASE_URL or SUPABASE_DB_URL to run migrations from CLI, or run manually via Dashboard.\n"
+    "Set DATABASE_URL or SUPABASE_DB_URL to run migrations from CLI, or run manually via Dashboard.\n",
   );
 
   try {
@@ -307,12 +277,8 @@ async function runMigrations() {
       return;
     }
 
-    const executedSet = tableExists
-      ? await getExecutedMigrationSet()
-      : new Set<ExecutedKey>();
-    const pending = migrationFiles.filter(
-      (m) => !executedSet.has(`${m.version}_${m.name}`)
-    );
+    const executedSet = tableExists ? await getExecutedMigrationSet() : new Set<ExecutedKey>();
+    const pending = migrationFiles.filter((m) => !executedSet.has(`${m.version}_${m.name}`));
 
     if (pending.length === 0) {
       console.log("✅ All migrations have been executed.\n");
@@ -328,28 +294,24 @@ async function runMigrations() {
     console.log("\n📝 To execute migrations:");
     console.log("   Option A — Set DB URL and run again:");
     console.log(
-      '     Add to .env.local: DATABASE_URL="postgresql://postgres.[ref]:[PASSWORD]@aws-0-[region].pooler.supabase.com:5432/postgres"'
+      '     Add to .env.local: DATABASE_URL="postgresql://postgres.[ref]:[PASSWORD]@aws-0-[region].pooler.supabase.com:5432/postgres"',
     );
     console.log(
-      "     (Get from Supabase Dashboard → Settings → Database → Connection string → URI)"
+      "     (Get from Supabase Dashboard → Settings → Database → Connection string → URI)",
     );
     console.log("     Then: npm run migrate");
     console.log(
-      "   Option B — Manual: Supabase Dashboard → SQL Editor, run each migration file in order."
+      "   Option B — Manual: Supabase Dashboard → SQL Editor, run each migration file in order.",
     );
     console.log(
-      "   Option C — Supabase CLI: supabase link --project-ref <ref> && supabase db push\n"
+      "   Option C — Supabase CLI: supabase link --project-ref <ref> && supabase db push\n",
     );
 
     const args = process.argv.slice(2);
     if (args.includes("--show") || args.includes("-s")) {
       console.log("\n📄 Migration SQL files:\n");
       for (const migration of pending) {
-        await displayMigration(
-          migration.path,
-          migration.version,
-          migration.name
-        );
+        await displayMigration(migration.path, migration.version, migration.name);
       }
     }
   } catch (error) {

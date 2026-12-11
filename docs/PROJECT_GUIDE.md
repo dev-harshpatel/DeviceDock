@@ -93,8 +93,8 @@ Edit `.env.local`:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+SUPABASE_SECRET_KEY=sb_secret_...
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
@@ -257,13 +257,13 @@ invn/
 
 ## 5. Environment Variables
 
-| Variable                        | Where used               | Notes                                       |
-| ------------------------------- | ------------------------ | ------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Browser + server         | Your Supabase project URL                   |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser + server         | Public key, safe to expose                  |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server only (API routes) | Secret — never expose to browser            |
-| `NEXT_PUBLIC_SITE_URL`          | Auth redirects           | `http://localhost:3000` locally             |
-| `DATABASE_URL`                  | Migration script only    | Optional, only needed for `npm run migrate` |
+| Variable                               | Where used               | Notes                                                                                            |
+| -------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Browser + server         | Your Supabase project URL                                                                        |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser + server         | Public key (`sb_publishable_…`), safe to expose; legacy fallback `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+| `SUPABASE_SECRET_KEY`                  | Server only (API routes) | `sb_secret_…`, legacy fallback `SUPABASE_SERVICE_ROLE_KEY`. Secret — never expose to browser     |
+| `NEXT_PUBLIC_SITE_URL`                 | Auth redirects           | `http://localhost:3000` locally                                                                  |
+| `DATABASE_URL`                         | Migration script only    | Optional, only needed for `npm run migrate`                                                      |
 
 `NEXT_PUBLIC_*` variables are available in both client and server components. Variables without that prefix are server-only.
 
@@ -890,7 +890,7 @@ Use `createAdminClient()` only when you need to bypass RLS (e.g., creating a use
 - No magic numbers: use named constants
 - No hardcoded strings in components: use constants for messages, labels, keys
 - Error handling: `try/catch` in async functions, always show a `toast.error()` on failure
-- Never expose `SUPABASE_SERVICE_ROLE_KEY` to the client — it's server-only
+- Never expose `SUPABASE_SECRET_KEY` (legacy `SUPABASE_SERVICE_ROLE_KEY`) to the client — it's server-only
 
 ---
 
@@ -1035,8 +1035,8 @@ Set these in Vercel → Project Settings → Environment Variables:
 
 ```
 NEXT_PUBLIC_SUPABASE_URL
-NEXT_PUBLIC_SUPABASE_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY            (mark as Sensitive)
 NEXT_PUBLIC_SITE_URL=https://b2bmobiles.ca
 ```
 

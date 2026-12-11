@@ -6,7 +6,7 @@
  *
  * Environment variables required:
  * - NEXT_PUBLIC_SUPABASE_URL
- * - SUPABASE_SERVICE_ROLE_KEY
+ * - SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)
  * - SEED_ADMIN_EMAIL (optional, defaults to admin@invn.com)
  * - SEED_ADMIN_PASSWORD (optional, defaults to admin123)
  */
@@ -27,18 +27,20 @@ import { Database } from "../../src/lib/database.types";
 import { inventoryData } from "../../src/data/inventory";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@invn.com";
 const adminPassword = process.env.SEED_ADMIN_PASSWORD || "admin123";
 const seedCompanySlug = process.env.SEED_COMPANY_SLUG ?? null;
 
 if (!supabaseUrl || !supabaseServiceKey) {
   console.error("❌ Missing Supabase environment variables");
-  console.error("Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY");
+  console.error(
+    "Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)",
+  );
   process.exit(1);
 }
 
-// Use service role key to bypass RLS
+// Use the secret key to bypass RLS
 const supabase = createClient<Database>(supabaseUrl, supabaseServiceKey, {
   auth: {
     autoRefreshToken: false,
